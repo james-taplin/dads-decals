@@ -4,7 +4,7 @@ A Derail Valley mod for putting decals on locomotives, tenders and wagons: road 
 
 ![An S060 tank engine covered in decals: anime stickers, cats, stripes, placards and rosy glowing cheeks on the smokebox](docs/images/showcase-s060-side.webp)
 
-**Status: stable (v0.4.2).** Please report problems on the [issue tracker](https://github.com/james-taplin/dads-decals/issues).
+**Version 1.0.0.** Please report problems on the [issue tracker](https://github.com/james-taplin/dads-decals/issues).
 
 ## Features
 - **Works on any car**: vanilla and custom (CCL) locos, tenders and wagons. Loco authors don't need to do anything.
@@ -16,6 +16,7 @@ A Derail Valley mod for putting decals on locomotives, tenders and wagons: road 
 - **Auto road numbers**: `{n}` becomes 42 on L-042. One layout can number a whole fleet.
 - **Paint look**: colour picker with an eyedropper, finish presets, glow, procedural grime and chipping.
 - **Layouts**: saved per car in your save, templates per livery, copy between cars, export/import for sharing, and a layout per paint scheme (including Skin Manager skins).
+- **Multiplayer**: with [Derail Valley Multiplayer](https://github.com/AMacro/dv-multiplayer), everyone can place and edit decals together, custom pictures included. Players without Dad's Decals can still join.
 - **Example decals included**: warning stripes, OSHA-style placards, voltage labels, fuel labels, access markings and DVRT-style logos.
 
 ![The Dad's Decals window in the Edit tab, with the selected decal's settings in the Decal toolbox](docs/images/gui-edit.png)
@@ -35,6 +36,7 @@ Or go completely overboard:
 ## Requirements
 - [Unity Mod Manager](https://www.nexusmods.com/site/mods/21)
 - [Mod Toolbar](https://github.com/imagitama/derail-valley-mod-toolbar) (the Decals window lives in it)
+- Optional: [Derail Valley Multiplayer](https://github.com/AMacro/dv-multiplayer) 0.1.16.0-Beta or newer, for [multiplayer](wiki/Multiplayer.md)
 
 ## Quick start
 1. Download `DadsDecals-<version>.zip` from [Releases](https://github.com/james-taplin/dads-decals/releases) and install it with Unity Mod Manager.
@@ -49,6 +51,7 @@ The full guide is in the **[wiki](wiki/Home.md)**:
 - [Colour, finish and weathering](wiki/Colour-Finish-and-Weathering.md)
 - [Layouts and sharing](wiki/Layouts-and-Sharing.md)
 - [Your own images](wiki/Your-Own-Images.md)
+- [Multiplayer](wiki/Multiplayer.md)
 - [FAQ and troubleshooting](wiki/FAQ-and-Troubleshooting.md)
 - [How it works](wiki/How-It-Works.md)
 
@@ -58,7 +61,7 @@ What's new: see the [changelog](CHANGELOG.md).
 Needs the .NET SDK (8+) and a Derail Valley install. See [How it works](wiki/How-It-Works.md#building-from-source) for the shader and packaging scripts.
 
 ```
-cd src/DadsDecals
+cd src/DadsDecals.Multiplayer
 dotnet build -c Release -p:Deploy=true
 ```
 

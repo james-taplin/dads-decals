@@ -1,36 +1,26 @@
-# Dad's Decals multiplayer beta (0.5.1-beta)
+# Dad's Decals multiplayer: testing and reporting (1.0.0)
 
-Thanks for testing! This is a **beta** of multiplayer support for [Derail Valley Multiplayer](https://github.com/AMacro/dv-multiplayer). Expect rough edges, and please don't use it on a save you'd hate to lose. Back the save up first.
-
-## What this build does
-- **Everyone can play together.** Players with and without Dad's Decals can join each other's games.
-- **Everyone with Dad's Decals can place and edit decals.** That includes guests, and changes show up for everyone within a second or so.
-  - The host's game is the referee. If two people change the same car at the same moment, one change is turned down, and the panel says so. Just have another go.
-  - New decals remember who placed them.
-- **Pictures are shared.** If you use a PNG the others don't have, it's sent to them automatically (up to 2 MB per picture). Received pictures are kept in `Mods\DadsDecals\Decals\_Multiplayer` and don't clutter your palette.
-- **The host is in charge.** The host's settings are in UMM (Ctrl+F10) → **Dad's Decals** → the settings button:
-  - **Guests can place and edit decals.** Untick this to make it view only.
-  - **Block** a player. They can't place or edit any more, and everything they placed is removed. You can pick from the guests in the game or type a name.
-- **Older versions:** players on Dad's Decals before 0.5 can still join, and get a polite chat message saying their version isn't supported in multiplayer. Players on 0.5.0 alphas can join, but their decals stay on their own screen until they update.
+Thanks for helping test! What multiplayer does, and the host's settings, are on the [Multiplayer wiki page](https://github.com/james-taplin/dads-decals/blob/main/wiki/Multiplayer.md). Back up your save before a big session.
 
 ## Install
 Everyone who wants to see and place decals needs:
 1. [Unity Mod Manager](https://www.nexusmods.com/site/mods/21)
 2. [Mod Toolbar](https://github.com/imagitama/derail-valley-mod-toolbar)
-3. [Derail Valley Multiplayer](https://github.com/AMacro/dv-multiplayer/releases) **0.1.16.0-Beta** (this build is made for that version)
-4. **Dad's Decals 0.5.1-beta** (`DadsDecals-0.5.1-beta-MULTIPLAYER-BETA.zip`): install with UMM like any mod, replacing any older Dad's Decals.
+3. [Derail Valley Multiplayer](https://github.com/AMacro/dv-multiplayer/releases) **0.1.16.0-Beta** or newer
+4. **Dad's Decals 1.0.0**: install with UMM like any mod, replacing any older version. The 0.5 test versions don't sync with 1.0.0.
 
-To check it's installed: open UMM (Ctrl+F10). **Dad's Decals (multiplayer beta)** should show version **0.5.1** with a green dot.
+To check it's installed: open UMM (Ctrl+F10). **Dad's Decals** should show version **1.0.0** with a green dot.
 
 ## Things to try
 You don't have to do all of these. Anything you notice is useful.
 
 - [ ] **Host:** put a few decals on a loco (example images and some text), then have someone join. Do they see them, in the right places?
 - [ ] **Guest:** place, move, resize, recolour and delete decals. Does the host (and everyone else) see it? Roughly how long does it take?
-- [ ] **Everyone:** two people edit the same car at once. Does it sort itself out, and does everyone end up seeing the same thing?
+- [ ] **Everyone:** two or more people place on the same car at once. Are everyone's decals still there, and does everyone see the same thing?
 - [ ] **Custom pictures:** someone uses a PNG the others don't have. Does it turn up for everyone?
 - [ ] **Host:** untick **Guests can place and edit decals**, then tick it again. Do guests get told, and does it work?
 - [ ] **Host:** block a guest, then unblock them. Their decals should vanish when blocked, and they should be able to place again after.
+- [ ] **Undo** after someone else has placed something: only your own change should be undone.
 - [ ] **Undo**, **Clear all**, **templates**, **Copy from another car in this save**, layers and mirror, as host and as guest.
 - [ ] **Cab decals** (inside a cab), as host and as guest.
 - [ ] **Guest:** leave and rejoin. Are the decals still right?

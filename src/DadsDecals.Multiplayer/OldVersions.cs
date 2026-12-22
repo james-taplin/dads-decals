@@ -81,7 +81,7 @@ namespace DadsDecals.Multiplayer
             var version = pending.Dequeue();
             server.SendWhisperChatMessage(
                 $"Hi {player.DisplayName}! You're running Dad's Decals {version}, and versions before 0.5 aren't supported in multiplayer, " +
-                "so you won't see decals on this server. Updating to 0.5 or newer will fix that. Sorry for the hassle!", player);
+                "so you won't see decals on this server. Updating to 1.0 or newer will fix that. Sorry for the hassle!", player);
             Sync.Log($"Told {player.Username} that Dad's Decals {version} isn't supported in multiplayer");
         }
 

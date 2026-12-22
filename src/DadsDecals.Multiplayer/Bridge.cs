@@ -9,7 +9,7 @@ using UnityEngine;
 namespace DadsDecals.Multiplayer
 {
     /// <summary>
-    /// The network side of multiplayer sync (0.5.1-beta): handshake, host snapshot, live host
+    /// The network side of multiplayer sync: handshake, host snapshot, live host
     /// updates, guest edits through the host, permissions and picture transfer. Loaded by
     /// Sync.TryLoadBridge only when the Multiplayer mod is installed and enabled.
     /// </summary>
@@ -54,8 +54,11 @@ namespace DadsDecals.Multiplayer
             server = s;
             client = null;   // in case the host's own client reported in first
             helloed.Clear();
-            imagesFromGuests.Clear();
+            images.Clear();
             waitingForImage.Clear();
+            outboxes.Clear();
+            nextImageCheck = 0;
+            imageTries.Clear();
             s.RegisterSerializablePacket<HelloPacket>(OnHello);
             s.RegisterSerializablePacket<CarLayoutEditPacket>(OnEdit);
             s.RegisterSerializablePacket<ImageRequestPacket>(OnImageRequestFromGuest);
@@ -76,6 +79,7 @@ namespace DadsDecals.Multiplayer
             }
             server = null;
             helloed.Clear();
+            outboxes.Clear();
             Sync.BroadcastLayout = null;
             Sync.PermissionsChanged = null;
             Sync.SetRole(SyncRole.Offline, "");
@@ -115,21 +119,23 @@ namespace DadsDecals.Multiplayer
             // Snapshot before adding them: pending changes reach the existing guests first.
             var snapshot = Sync.Snapshot();
             helloed.Add(sender.PlayerId);
-            foreach (var (carGuid, version, json, hashes) in snapshot)
-                server.SendSerializablePacketToPlayer(new CarLayoutPacket { CarGuid = carGuid, Version = version, Json = json, Hashes = hashes }, sender);
-            Sync.Log($"Sent {snapshot.Count} layout(s) to {sender.Username}");
+            foreach (var (carGuid, version, json) in snapshot)
+            {
+                var packet = new CarLayoutPacket { CarGuid = carGuid, Version = version, Json = json };
+                ToGuest(sender.PlayerId, json.Length / 4, p => server!.SendSerializablePacketToPlayer(packet, p));   // about what's left after compression
+            }
+            Sync.Log($"Sending {snapshot.Count} layout(s) to {sender.Username}");
             RefreshGuests();
         }
 
-        private static void Broadcast(string carGuid, int version, string json, Dictionary<string, string> hashes)
+        private static void Broadcast(string carGuid, int version, string json)
         {
             if (server == null || helloed.Count == 0) return;
-            var packet = new CarLayoutPacket { CarGuid = carGuid, Version = version, Json = json, Hashes = hashes };
+            var packet = new CarLayoutPacket { CarGuid = carGuid, Version = version, Json = json };
             foreach (var id in helloed.ToList())
             {
                 var player = server.GetPlayer(id);
-                if (player == null) { helloed.Remove(id); continue; }
-                server.SendSerializablePacketToPlayer(packet, player);
+                if (player != null) server.SendSerializablePacketToPlayer(packet, player);
             }
         }
 
@@ -152,27 +158,28 @@ namespace DadsDecals.Multiplayer
         private static void OnEdit(CarLayoutEditPacket edit, IPlayer sender)
         {
             if (server == null || !helloed.Contains(sender.PlayerId)) return;
-            var missing = new List<string>();
-            var reason = Sync.HostReceiveEdit(sender.Username, edit.CarGuid, edit.Version, edit.Json, edit.Hashes, missing);
-            if (reason != null)
+            var result = Sync.HostReceiveEdit(sender.Username, edit.CarGuid, edit.Version, edit.Json, out var reason);
+            if (result != EditResult.Taken)
             {
-                Sync.Log($"Turned down an edit from {sender.Username}: {reason}");
-                var (version, json, hashes) = Sync.Current(edit.CarGuid);
+                Sync.Log($"Edit {edit.Number} from {sender.Username} {(result == EditResult.Outdated ? "was outdated; they'll merge and send it again" : "refused: " + reason)}");
+                var (version, json) = Sync.Current(edit.CarGuid);
                 server.SendSerializablePacketToPlayer(new EditRejectedPacket
                 {
-                    CarGuid = edit.CarGuid, Version = version, Json = json, Hashes = hashes, Reason = reason,
+                    CarGuid = edit.CarGuid, Version = version, Json = json, Number = edit.Number, Reason = reason,
                 }, sender);
                 return;
             }
             // Pictures the guest used that we don't have: ask them; we pass them on to whoever asks.
-            if (missing.Count > 0)
-                server.SendSerializablePacketToPlayer(new ImageRequestPacket { Hashes = missing }, sender);
+            AskForImages(false, p => server.SendSerializablePacketToPlayer(p, sender));
         }
 
         private static void OnPlayerDisconnected(IPlayer player)
         {
+            // Their id goes to the next player who joins, so forget everything about it.
             if (helloed.Remove(player.PlayerId)) Sync.Log($"{player.Username} left");
-            foreach (var key in imagesFromGuests.Keys.Where(k => k.player == player.PlayerId).ToList()) imagesFromGuests.Remove(key);
+            outboxes.Remove(player.PlayerId);
+            foreach (var key in images.Keys.Where(k => k.from == player.PlayerId).ToList()) images.Remove(key);
+            foreach (var who in waitingForImage.Values) who.Remove(player.PlayerId);
             RefreshGuests();
         }
 
@@ -184,7 +191,6 @@ namespace DadsDecals.Multiplayer
         // Host pictures: guests ask for hashes; ones we don't have yet (a guest is still sending
         // them) are queued and sent when they arrive.
         private static readonly Dictionary<string, HashSet<byte>> waitingForImage = new Dictionary<string, HashSet<byte>>();
-        private static readonly Dictionary<(byte player, string hash), Assembly> imagesFromGuests = new Dictionary<(byte, string), Assembly>();
 
         private static void OnImageRequestFromGuest(ImageRequestPacket request, IPlayer sender)
         {
@@ -192,8 +198,8 @@ namespace DadsDecals.Multiplayer
             foreach (var hash in request.Hashes.Distinct().Take(256))
             {
                 var bytes = Sync.ImageBytes(hash);
-                if (bytes != null) SendImage(hash, bytes, chunk => server.SendSerializablePacketToPlayer(chunk, sender));
-                else
+                if (bytes != null) SendImageToGuest(hash, bytes, sender.PlayerId);
+                else if (Sync.MissingImages.ContainsKey(hash))
                 {
                     if (!waitingForImage.TryGetValue(hash, out var who)) waitingForImage[hash] = who = new HashSet<byte>();
                     who.Add(sender.PlayerId);
@@ -204,43 +210,110 @@ namespace DadsDecals.Multiplayer
         private static void OnImageChunkFromGuest(ImageChunkPacket chunk, IPlayer sender)
         {
             if (server == null || !helloed.Contains(sender.PlayerId)) return;
-            var key = (sender.PlayerId, chunk.Hash);
-            if (!imagesFromGuests.TryGetValue(key, out var asm)) imagesFromGuests[key] = asm = new Assembly(chunk.Count);
-            if (!asm.Add(chunk)) { imagesFromGuests.Remove(key); return; }
-            if (!asm.Complete) return;
-            imagesFromGuests.Remove(key);
-            var bytes = asm.Bytes();
-            if (!Sync.StoreImage(chunk.Hash, bytes)) return;
-            if (waitingForImage.TryGetValue(chunk.Hash, out var who))
+            var bytes = Collect(sender.PlayerId, chunk);
+            if (bytes == null || !waitingForImage.TryGetValue(chunk.Hash, out var who)) return;
+            waitingForImage.Remove(chunk.Hash);
+            foreach (var id in who) SendImageToGuest(chunk.Hash, bytes, id);
+        }
+
+        private static void SendImageToGuest(string hash, byte[] bytes, byte id)
+        {
+            foreach (var chunk in Chunks(hash, bytes))
+                ToGuest(id, chunk.Bytes.Length, p => server!.SendSerializablePacketToPlayer(chunk, p));
+        }
+
+        // ---- pictures and pacing, either way -----------------------------------------------------
+
+        /// <summary>
+        /// Bulk data (pictures, the first load of layouts) goes out a little at a time. Multiplayer
+        /// doesn't check whether a send worked, and Steam refuses messages once 512 KB is waiting, so
+        /// sending a big picture in one go could lose pieces; it would also hold up the game's own traffic.
+        /// </summary>
+        private sealed class Outbox
+        {
+            private const float BytesPerSecond = 128 * 1024;
+            private readonly Queue<(int bytes, Action send)> queue = new Queue<(int, Action)>();
+            private float credit;
+
+            public void Add(int bytes, Action send) => queue.Enqueue((bytes, send));
+
+            public void Clear() => queue.Clear();
+
+            public void Flush(float seconds)
             {
-                waitingForImage.Remove(chunk.Hash);
-                foreach (var id in who)
+                credit = Math.Min(credit + seconds * BytesPerSecond, BytesPerSecond / 4);
+                while (queue.Count > 0 && credit > 0)
                 {
-                    var player = server.GetPlayer(id);
-                    if (player != null) SendImage(chunk.Hash, bytes, c => server.SendSerializablePacketToPlayer(c, player));
+                    var (bytes, send) = queue.Dequeue();
+                    credit -= bytes;
+                    send();
                 }
             }
         }
 
-        private static void SendImage(string hash, byte[] bytes, Action<ImageChunkPacket> send)
+        private static readonly Dictionary<byte, Outbox> outboxes = new Dictionary<byte, Outbox>();   // host: one per guest
+        private static readonly Outbox toHost = new Outbox();                                          // guest
+
+        private static void ToGuest(byte id, int bytes, Action<IPlayer> send)
+        {
+            if (!outboxes.TryGetValue(id, out var box)) outboxes[id] = box = new Outbox();
+            box.Add(bytes, () =>
+            {
+                var player = helloed.Contains(id) ? server?.GetPlayer(id) : null;
+                if (player != null) send(player);
+            });
+        }
+
+        private static IEnumerable<ImageChunkPacket> Chunks(string hash, byte[] bytes)
         {
             var count = Math.Max(1, (bytes.Length + ImageChunkPacket.ChunkSize - 1) / ImageChunkPacket.ChunkSize);
             for (var i = 0; i < count; i++)
             {
                 var start = i * ImageChunkPacket.ChunkSize;
-                var len = Math.Min(ImageChunkPacket.ChunkSize, bytes.Length - start);
-                var part = new byte[len];
-                Buffer.BlockCopy(bytes, start, part, 0, len);
-                send(new ImageChunkPacket { Hash = hash, Index = i, Count = count, Bytes = part });
+                var part = new byte[Math.Min(ImageChunkPacket.ChunkSize, bytes.Length - start)];
+                Buffer.BlockCopy(bytes, start, part, 0, part.Length);
+                yield return new ImageChunkPacket { Hash = hash, Index = i, Count = count, Bytes = part };
             }
+        }
+
+        // Pictures on their way to us, by sender (0 = the host, when we're the guest).
+        private static readonly Dictionary<(byte from, string hash), PictureParts> images = new Dictionary<(byte, string), PictureParts>();
+        private static readonly Dictionary<string, int> imageTries = new Dictionary<string, int>();
+        private static float nextImageCheck;
+
+        /// <summary>Adds one piece; returns the picture when it's complete and good.</summary>
+        private static byte[]? Collect(byte from, ImageChunkPacket chunk)
+        {
+            if (!Sync.MissingImages.ContainsKey(chunk.Hash)) return null;   // not asked for, or we've got it already
+            nextImageCheck = Time.unscaledTime + 20f;                       // still arriving
+            var key = (from, chunk.Hash);
+            if (!images.TryGetValue(key, out var parts))
+            {
+                if (!PictureParts.Fits(chunk.Count)) return null;
+                images[key] = parts = new PictureParts(chunk.Count);
+            }
+            if (!parts.Add(chunk)) { images.Remove(key); return null; }
+            if (!parts.Complete) return null;
+            images.Remove(key);
+            var bytes = parts.Bytes();
+            return Sync.StoreImage(chunk.Hash, bytes) ? bytes : null;
+        }
+
+        /// <summary>Asks for pictures we still don't have: new ones at once, and again if nothing has arrived for a while.</summary>
+        private static void AskForImages(bool retry, Action<ImageRequestPacket> send)
+        {
+            var ask = Sync.MissingImages.Keys
+                .Where(h => { imageTries.TryGetValue(h, out var n); return n == 0 || (retry && n < 4); }).Take(256).ToList();
+            if (ask.Count == 0) return;
+            nextImageCheck = Time.unscaledTime + 20f;
+            foreach (var h in ask) { imageTries.TryGetValue(h, out var n); imageTries[h] = n + 1; }
+            send(new ImageRequestPacket { Hashes = ask });
         }
 
         // ---- guest -----------------------------------------------------------------------------
 
         private static float helloSentAt = -1;
         private static bool welcomed;
-        private static readonly HashSet<string> requested = new HashSet<string>();
-        private static readonly Dictionary<string, Assembly> imagesFromHost = new Dictionary<string, Assembly>();
 
         private static void OnClientStarted(IClient c)
         {
@@ -248,8 +321,10 @@ namespace DadsDecals.Multiplayer
             client = c;
             helloSentAt = -1;
             welcomed = false;
-            requested.Clear();
-            imagesFromHost.Clear();
+            images.Clear();
+            imageTries.Clear();
+            nextImageCheck = 0;
+            toHost.Clear();
             c.RegisterSerializablePacket<WelcomePacket>(OnWelcome);
             c.RegisterSerializablePacket<CarLayoutPacket>(OnCarLayout);
             c.RegisterSerializablePacket<EditRejectedPacket>(OnEditRejected);
@@ -265,17 +340,43 @@ namespace DadsDecals.Multiplayer
             if (client == null) return;
             client = null;
             Sync.SendEdit = null;
+            toHost.Clear();
             if (server == null) Sync.SetRole(SyncRole.Offline, "");
         }
 
         /// <summary>Called every frame by the runner.</summary>
         internal static void Tick()
         {
-            if (client == null || welcomed) return;
+            var retry = Time.unscaledTime >= nextImageCheck;
+            if (retry) nextImageCheck = Time.unscaledTime + 20f;
+            if (server != null)
+            {
+                foreach (var box in outboxes.Values) box.Flush(Time.unscaledDeltaTime);
+                // The guest who used a picture is asked straight away (OnEdit). If that didn't work, or
+                // our own copy has gone missing, ask everyone.
+                if (retry && helloed.Count > 0)
+                    AskForImages(true, p =>
+                    {
+                        foreach (var id in helloed)
+                        {
+                            var player = server.GetPlayer(id);
+                            if (player != null) server.SendSerializablePacketToPlayer(p, player);
+                        }
+                    });
+                return;
+            }
+            if (client == null) return;
+            toHost.Flush(Time.unscaledDeltaTime);
+            if (welcomed)
+            {
+                if (Sync.Role == SyncRole.Client) AskForImages(retry, p => client.SendSerializablePacketToServer(p));
+                return;
+            }
             if (helloSentAt < 0)
             {
-                // Hello once our world (and the host's cars) have loaded.
-                if (PlayerManager.PlayerTransform == null || UnityEngine.Object.FindObjectOfType<CarSpawner>() == null) return;
+                // Hello once our world (and the host's cars) have loaded. IsLoaded alone isn't enough:
+                // it's also true at the main menu.
+                if (!WorldStreamingInit.IsLoaded || PlayerManager.PlayerTransform == null || UnityEngine.Object.FindObjectOfType<CarSpawner>() == null) return;
                 Sync.BeginGuestSession();
                 client.SendSerializablePacketToServer(new HelloPacket { Protocol = Sync.Protocol, Version = Sync.ModVersion });
                 helloSentAt = Time.unscaledTime;
@@ -306,22 +407,26 @@ namespace DadsDecals.Multiplayer
             Sync.Log($"Welcome from host (Dad's Decals {welcome.HostVersion}); guests can edit {welcome.GuestsCanEdit}, blocked {welcome.Blocked}");
         }
 
-        private static void SendEdit(string carGuid, int baseVersion, string json, Dictionary<string, string> hashes)
+        private static void SendEdit(string carGuid, int baseVersion, int number, string json)
         {
-            client?.SendSerializablePacketToServer(new CarLayoutEditPacket { CarGuid = carGuid, Version = baseVersion, Json = json, Hashes = hashes });
+            client?.SendSerializablePacketToServer(new CarLayoutEditPacket { CarGuid = carGuid, Version = baseVersion, Number = number, Json = json });
         }
 
         private static void OnCarLayout(CarLayoutPacket packet)
         {
-            if (Sync.Role != SyncRole.Client) return;
-            Request(Sync.ApplyLayout(packet.CarGuid, packet.Version, packet.Json, packet.Hashes));
+            if (Sync.Role == SyncRole.Client) Sync.ApplyLayout(packet.CarGuid, packet.Version, packet.Json);
         }
 
         private static void OnEditRejected(EditRejectedPacket packet)
         {
             if (Sync.Role != SyncRole.Client) return;
+            if (packet.Reason.Length == 0)
+            {
+                Sync.EditOutdated(packet.CarGuid, packet.Number, packet.Version, packet.Json);
+                return;
+            }
             Sync.ShowNotice($"Your change wasn't saved: {packet.Reason}.");
-            Request(Sync.ApplyLayout(packet.CarGuid, packet.Version, packet.Json, packet.Hashes, force: true));
+            Sync.ApplyLayout(packet.CarGuid, packet.Version, packet.Json, force: true);
         }
 
         private static void OnPermissions(PermissionsPacket packet)
@@ -329,49 +434,38 @@ namespace DadsDecals.Multiplayer
             if (Sync.Role == SyncRole.Client) Sync.SetPermissions(packet.GuestsCanEdit, packet.Blocked);
         }
 
-        private static void Request(List<string> hashes)
-        {
-            var fresh = hashes.Where(h => requested.Add(h)).ToList();
-            if (fresh.Count > 0 && client != null)
-                client.SendSerializablePacketToServer(new ImageRequestPacket { Hashes = fresh });
-        }
-
         private static void OnImageRequestFromHost(ImageRequestPacket request)
         {
-            if (client == null) return;
+            if (Sync.Role != SyncRole.Client) return;
             foreach (var hash in request.Hashes.Distinct().Take(256))
             {
                 var bytes = Sync.ImageBytes(hash);
-                if (bytes != null) SendImage(hash, bytes, chunk => client.SendSerializablePacketToServer(chunk));
-                else Sync.Log($"The host asked for picture {hash.Substring(0, Math.Min(8, hash.Length))} but it's missing or over {Sync.MaxImageBytes / (1024 * 1024)} MB");
+                if (bytes == null) continue;   // not ours, or too big to share (the player was told)
+                foreach (var chunk in Chunks(hash, bytes))
+                    toHost.Add(chunk.Bytes.Length, () => client?.SendSerializablePacketToServer(chunk));
             }
         }
 
-        private static void OnImageChunkFromHost(ImageChunkPacket chunk)
-        {
-            if (!imagesFromHost.TryGetValue(chunk.Hash, out var asm)) imagesFromHost[chunk.Hash] = asm = new Assembly(chunk.Count);
-            if (!asm.Add(chunk)) { imagesFromHost.Remove(chunk.Hash); return; }
-            if (!asm.Complete) return;
-            imagesFromHost.Remove(chunk.Hash);
-            if (!Sync.StoreImage(chunk.Hash, asm.Bytes())) requested.Remove(chunk.Hash);
-        }
+        private static void OnImageChunkFromHost(ImageChunkPacket chunk) => Collect(0, chunk);
     }
 
-    /// <summary>Collects a picture's chunks (they can arrive in any order).</summary>
-    internal sealed class Assembly
+    /// <summary>Collects a picture's pieces (they can arrive in any order).</summary>
+    internal sealed class PictureParts
     {
         private readonly byte[]?[] parts;
         private int received;
 
-        public Assembly(int count) => parts = new byte[]?[Math.Max(1, count)];
+        public PictureParts(int count) => parts = new byte[]?[count];
+
+        public static bool Fits(int count) =>
+            count >= 1 && count <= (Sync.MaxImageBytes + ImageChunkPacket.ChunkSize - 1) / ImageChunkPacket.ChunkSize;
 
         public bool Complete => received == parts.Length;
 
-        /// <summary>False if the chunk doesn't fit this picture (bad count/index, or too big overall).</summary>
+        /// <summary>False if the piece doesn't belong to this picture.</summary>
         public bool Add(ImageChunkPacket chunk)
         {
-            var maxChunks = (Sync.MaxImageBytes + ImageChunkPacket.ChunkSize - 1) / ImageChunkPacket.ChunkSize;
-            if (chunk.Count != parts.Length || chunk.Count > maxChunks || chunk.Index < 0 || chunk.Index >= parts.Length) return false;
+            if (chunk.Count != parts.Length || chunk.Index < 0 || chunk.Index >= parts.Length) return false;
             if (parts[chunk.Index] == null) received++;
             parts[chunk.Index] = chunk.Bytes;
             return true;

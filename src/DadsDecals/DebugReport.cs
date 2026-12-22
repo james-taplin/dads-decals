@@ -54,7 +54,7 @@ namespace DadsDecals
             sb.AppendLine($"Game {Application.version}, Unity {Application.unityVersion}");
             sb.AppendLine($"Multiplayer: role {Sync.Role}{(Sync.Status.Length > 0 ? ", " + Sync.Status : "")}");
             sb.AppendLine($"Layouts: {Main.Layouts.All.Count()} car(s), {Main.Layouts.All.Sum(l => l.Decals.Count)} decal(s), {Main.Layouts.Orphans.Count} orphan(s); missing images: {Sync.MissingImages.Count}");
-            foreach (var kv in Sync.MissingImages) sb.AppendLine($"  missing {kv.Key} ({kv.Value})");
+            foreach (var kv in Sync.MissingImages) sb.AppendLine($"  missing {kv.Value} ({kv.Key})");
             sb.AppendLine($"Decal images loaded: {Main.Library.Images.Count}");
             sb.AppendLine($"Car in the panel: {(car != null ? $"{car.ID} ({car.carLivery?.id})" : "none")}");
             sb.AppendLine($"Settings: detail {Main.Settings.DecalDetail}, max distance {Main.Settings.MaxDistance:0} m");

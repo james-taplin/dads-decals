@@ -16,6 +16,7 @@ Dad's Decals lets you put decals on any Derail Valley loco, tender or wagon: num
 | [Colour, finish and weathering](Colour-Finish-and-Weathering.md) | Tint, colour picker, finish presets, glow, grime, chipping |
 | [Layouts and sharing](Layouts-and-Sharing.md) | Saving, templates, copying, export/import, layouts per paint scheme, orphans |
 | [Your own images](Your-Own-Images.md) | Adding PNGs, categories, image tips, the included examples |
+| [Multiplayer](Multiplayer.md) | Placing decals together, sharing pictures, host settings |
 | [FAQ and troubleshooting](FAQ-and-Troubleshooting.md) | Common questions and fixes |
 | [How it works](How-It-Works.md) | Technical notes and building from source |
 

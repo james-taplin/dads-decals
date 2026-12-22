@@ -31,9 +31,10 @@ Requirements:
 
 | Command | Does |
 |---|---|
-| `dotnet build -c Release` (in `src/DadsDecals`) | Builds the mod |
+| `dotnet build -c Release` (in `src/DadsDecals.Multiplayer`) | Builds the mod and its multiplayer support |
 | `dotnet build -c Release -p:Deploy=true` | Builds and copies it into `<game>/Mods/DadsDecals` |
 | `-p:DvInstallDir="C:\path\to\Derail Valley"` | Points the build at a different game install |
+| `dotnet run -c Release` (in `tests/SyncSim`) | Tests multiplayer sync with a simulated host and guests; no game running |
 | `.\build-shaders.ps1` | Rebuilds the shader bundle from `unity/DadsDecalsShaders` |
 | `.\test-shader.ps1 -Tag t- -Props "_Grime=0.7"` | Renders the shader offline under deferred and forward cameras (images in `unity/DadsDecalsShaders/TestRenders/`) |
 | `.\tools\make-example-decals.ps1` | Regenerates the example images |

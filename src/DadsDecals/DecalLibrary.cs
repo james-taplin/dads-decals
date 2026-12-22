@@ -53,10 +53,15 @@ namespace DadsDecals
         public void Reload()
         {
             Dispose();
+            // Other players' pictures (Decals/_Multiplayer) are loaded when a decal first needs them.
+            Sync.ForgetLoadedPictures();
             foreach (var file in Directory.GetFiles(root, "*.png", SearchOption.AllDirectories))
-                LoadOne(file);
+                if (!KeyOf(file).StartsWith(Sync.CacheFolder + "/", StringComparison.OrdinalIgnoreCase))
+                    LoadOne(file);
             Main.Log.Log($"Loaded {images.Count} decal image(s) from {root}");
         }
+
+        private string KeyOf(string file) => file.Substring(root.Length).TrimStart('\\', '/').Replace('\\', '/');
 
         /// <summary>Loads (or reloads) one PNG under the Decals folder, e.g. a picture downloaded in multiplayer.</summary>
         public void LoadOne(string file)
@@ -64,7 +69,7 @@ namespace DadsDecals
             {
                 try
                 {
-                    var key = file.Substring(root.Length).TrimStart('\\', '/').Replace('\\', '/');
+                    var key = KeyOf(file);
                     var tex = new Texture2D(2, 2, TextureFormat.RGBA32, mipChain: true);
                     if (!tex.LoadImage(File.ReadAllBytes(file)))
                     {

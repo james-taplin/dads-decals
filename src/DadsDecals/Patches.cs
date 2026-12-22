@@ -21,6 +21,7 @@ namespace DadsDecals
     {
         private static void Prefix(JObject savedData)
         {
+            if (Sync.Role == SyncRole.Client) return;   // a guest's layouts come from the host, not from save data
             Main.Layouts.FromJson(SingletonBehaviour<SaveGameManager>.Instance.data.GetJObject(LayoutStore.SaveKey));
         }
     }
@@ -68,9 +69,8 @@ namespace DadsDecals
         private static void OnCarDeleted(TrainCar car)
         {
             Interaction.Instance?.ForgetCar(car);
-            // Guests don't keep orphans: the host does, and sends them back if they're re-applied.
-            if (Sync.Role == SyncRole.Client) Main.Layouts.Drop(car.CarGUID);
-            else Main.Layouts.OnCarDeleted(car);
+            // Guests leave it to the host, who keeps the orphan and sends out the now empty layout.
+            if (Sync.Role != SyncRole.Client) Main.Layouts.OnCarDeleted(car);
         }
     }
 }

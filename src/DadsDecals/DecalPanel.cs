@@ -91,6 +91,8 @@ namespace DadsDecals
             if (Sync.ReadOnly && tab != 3)
             {
                 GUILayout.Label(Sync.ReadOnlyReason);
+                GUILayout.EndVertical();
+                SyncSettingsWindow();
                 return;
             }
 
@@ -341,7 +343,7 @@ namespace DadsDecals
                     GUILayout.BeginHorizontal();
                     foreach (var img in items.Skip(i).Take(perRow))
                     {
-                        var selected = I.Mode == ToolMode.Place && I.Template.Kind == DecalKind.Image && I.Template.Image == img.Key;
+                        var selected = I.Mode == ToolMode.Place && I.Template.Kind == DecalKind.Image && I.Template.Image == img.Key && I.Template.ImageHash.Length == 0;
                         if (GUILayout.Toggle(selected, new GUIContent(img.Texture, img.Name), "Button", GUILayout.Width(ThumbSize), GUILayout.Height(ThumbSize)) != selected)
                         {
                             if (selected) I.StopPlacing();
@@ -349,6 +351,7 @@ namespace DadsDecals
                             {
                                 I.Template.Kind = DecalKind.Image;
                                 I.Template.Image = img.Key;
+                                I.Template.ImageHash = "";
                                 I.StartPlacing();
                             }
                         }

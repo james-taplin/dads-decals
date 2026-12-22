@@ -48,6 +48,9 @@ Fixed in 0.3.0. Locomotive Mesh Splitter mirrors the S060's body pieces, and old
 ## Do players or loco authors need anything special?
 No. It works on vanilla and custom (CCL) cars as they are.
 
+## Does it work in multiplayer?
+Yes, with Derail Valley Multiplayer: see [Multiplayer](Multiplayer.md). Players without Dad's Decals can join too; they just don't see decals.
+
 ## Does it affect performance?
 Each decal redraws the few parts of the car it touches, only in the camera you're looking through. A few dozen decals on a train should be unnoticeable. Text decals are rendered once and cached, and which parts each decal touches is worked out once and remembered.
 

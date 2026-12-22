@@ -2,6 +2,30 @@
 
 All notable changes to Dad's Decals. Versions follow [semantic versioning](https://semver.org/); dates are YYYY-MM-DD.
 
+## [1.0.0] - 2026-12-22
+
+The first full release with multiplayer. It replaces the 0.5 multiplayer test versions; everyone in a game needs 1.0.0 to share decals.
+
+### Added
+- **Multiplayer**, with [Derail Valley Multiplayer](https://github.com/AMacro/dv-multiplayer) 0.1.16.0-Beta or newer. Everyone can place and edit decals, custom pictures are shared, and the host can set decals to view only or block a player. Players without Dad's Decals can still join. See the [Multiplayer](wiki/Multiplayer.md) page.
+- A simulated multiplayer session for testing sync without the game (`tests/SyncSim`).
+
+### Changed (since 0.5.1-beta)
+- **People can work on the same car at the same time.** Changes are merged decal by decal, instead of turning down whoever was second.
+- **Undo only undoes your own work.** It used to be able to remove or revert other players' decals.
+- Each decal remembers exactly which picture it uses, so two players can have different pictures with the same name.
+- Pictures are sent a bit at a time, and asked for again if they don't arrive. Sent all at once, big ones could lose pieces over Steam.
+- With Multiplayer installed, single player no longer checks for changes to send when nobody else is in the game.
+- Copies, templates and exports no longer carry the name of whoever placed the original decal.
+
+### Fixed (since 0.5.1-beta)
+- A guest placing several decals quickly could lose some of them.
+- Pictures from guests disappeared after the host saved and reloaded.
+- If a car disappeared on a guest's side only, its decals could be deleted for everyone.
+- The panel didn't draw properly for guests who were blocked or set to view only.
+- After playing on someone's server, your own pictures with the same name as theirs could show theirs instead.
+- Broken or oversized data from another player is ignored.
+
 ## [0.5.1-beta] - 2026-10-30 (multiplayer beta)
 
 ### Added

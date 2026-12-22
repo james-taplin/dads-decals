@@ -42,6 +42,8 @@ namespace DadsDecals
 
         public string Kind = DecalKind.Image;
         public string Image = "";          // DecalImage.Key, for image decals
+        /// <summary>SHA-1 of the picture, set only when it isn't our own file at Image: another player's picture, kept in Decals/_Multiplayer.</summary>
+        public string ImageHash = "";
         public TextSpec? Text;             // for text decals
 
         public string Anchor = "";         // transform path under the TrainCar root; "" = car body
@@ -74,6 +76,7 @@ namespace DadsDecals
         {
             var c = Clone();
             c.Id = NewId();
+            c.PlacedBy = "";   // whoever makes the copy owns it
             return c;
         }
 
@@ -94,6 +97,7 @@ namespace DadsDecals
         {
             Kind = o.Kind;
             Image = o.Image;
+            ImageHash = o.ImageHash;
             Text = o.Text?.Clone();
             Size = new[] { o.Size[0], o.Size[1], o.Size[2] };
             Tint = (float[])o.Tint.Clone();
@@ -206,13 +210,6 @@ namespace DadsDecals
             return layout;
         }
 
-        /// <summary>Drops a car's layout without keeping it as an orphan (multiplayer guests: the host keeps orphans).</summary>
-        public void Drop(string carGuid)
-        {
-            layouts.Remove(carGuid);
-            Undo.Forget(carGuid);
-        }
-
         public void Clear()
         {
             layouts.Clear();
@@ -291,6 +288,14 @@ namespace DadsDecals
             s.Back.Add(Snapshot(l));
             l.Decals = s.Forward[s.Forward.Count - 1];
             s.Forward.RemoveAt(s.Forward.Count - 1);
+        }
+
+        /// <summary>Other players changed this car: carry their changes into our undo history, so undo never reverts someone else's work.</summary>
+        public static void Rebase(string carGuid, List<DecalPlacement> before, List<DecalPlacement> after)
+        {
+            if (stacks.TryGetValue(carGuid, out var s))
+                foreach (var snapshot in s.Back.Concat(s.Forward)) LayoutMerge.Rebase(snapshot, before, after);
+            if (pending.TryGetValue(carGuid, out var p)) LayoutMerge.Rebase(p, before, after);
         }
 
         // A slider drag or text edit in the panel is one undo step: snapshot on mouse/key down,

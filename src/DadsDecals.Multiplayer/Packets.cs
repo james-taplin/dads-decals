@@ -6,6 +6,8 @@ namespace DadsDecals.Multiplayer
 {
     // Hand-written serialisation keeps the wire format explicit; bump Sync.Protocol when it changes.
     // Protocol 2 (0.5.1-beta): guest edits, permissions, picture transfer.
+    // Protocol 3 (1.0.0): edit numbers, "outdated" answers, picture hashes inside the layout.
+    // Hello, and Welcome up to HostVersion, must never change: they're how versions find out they differ.
 
     /// <summary>Guest → host, once the guest's world has loaded: "I have Dad's Decals".</summary>
     public sealed class HelloPacket : ISerializablePacket
@@ -26,7 +28,7 @@ namespace DadsDecals.Multiplayer
         public bool Blocked;
 
         public void Serialize(BinaryWriter w) { w.Write(Protocol); w.Write(HostVersion); w.Write(GuestsCanEdit); w.Write(Blocked); }
-        public void Deserialize(BinaryReader r) { Protocol = r.ReadInt32(); HostVersion = r.ReadString(); GuestsCanEdit = r.ReadBoolean(); Blocked = r.ReadBoolean(); }
+        public void Deserialize(BinaryReader r) { Protocol = r.ReadInt32(); HostVersion = r.ReadString(); if (Protocol != Sync.Protocol) return; GuestsCanEdit = r.ReadBoolean(); Blocked = r.ReadBoolean(); }
     }
 
     /// <summary>Host → guest: the host changed "guests can edit" or this guest's blocked state.</summary>
@@ -39,48 +41,40 @@ namespace DadsDecals.Multiplayer
         public void Deserialize(BinaryReader r) { GuestsCanEdit = r.ReadBoolean(); Blocked = r.ReadBoolean(); }
     }
 
-    /// <summary>A car's whole layout (JSON) and the SHA-1 of each picture it uses.</summary>
+    /// <summary>A car's whole layout (JSON, wire form: see Sync) and its version.</summary>
     public abstract class LayoutPacketBase : ISerializablePacket
     {
         public string CarGuid = "";
         public int Version;
         public string Json = "";
-        public Dictionary<string, string> Hashes = new Dictionary<string, string>();
 
-        public virtual void Serialize(BinaryWriter w)
-        {
-            w.Write(CarGuid);
-            w.Write(Version);
-            w.Write(Json);
-            w.Write(Hashes.Count);
-            foreach (var kv in Hashes) { w.Write(kv.Key); w.Write(kv.Value); }
-        }
-
-        public virtual void Deserialize(BinaryReader r)
-        {
-            CarGuid = r.ReadString();
-            Version = r.ReadInt32();
-            Json = r.ReadString();
-            var n = r.ReadInt32();
-            if (n < 0 || n > 4096) throw new InvalidDataException("too many pictures");
-            Hashes = new Dictionary<string, string>(n);
-            for (var i = 0; i < n; i++) Hashes[r.ReadString()] = r.ReadString();
-        }
+        public virtual void Serialize(BinaryWriter w) { w.Write(CarGuid); w.Write(Version); w.Write(Json); }
+        public virtual void Deserialize(BinaryReader r) { CarGuid = r.ReadString(); Version = r.ReadInt32(); Json = r.ReadString(); }
     }
 
     /// <summary>Host → guest(s): the current layout of one car.</summary>
     public sealed class CarLayoutPacket : LayoutPacketBase { }
 
     /// <summary>Guest → host: "here's my edit of this car, made on top of version <see cref="LayoutPacketBase.Version"/>".</summary>
-    public sealed class CarLayoutEditPacket : LayoutPacketBase { }
+    public sealed class CarLayoutEditPacket : LayoutPacketBase
+    {
+        public int Number;
 
-    /// <summary>Host → guest: the edit wasn't accepted (Reason); here's the host's current layout to go back to.</summary>
+        public override void Serialize(BinaryWriter w) { base.Serialize(w); w.Write(Number); }
+        public override void Deserialize(BinaryReader r) { base.Deserialize(r); Number = r.ReadInt32(); }
+    }
+
+    /// <summary>
+    /// Host → guest: the edit wasn't taken; here's what the host has. With a Reason it was refused, so
+    /// go back to that. Without one it was only outdated: merge and send again.
+    /// </summary>
     public sealed class EditRejectedPacket : LayoutPacketBase
     {
+        public int Number;
         public string Reason = "";
 
-        public override void Serialize(BinaryWriter w) { base.Serialize(w); w.Write(Reason); }
-        public override void Deserialize(BinaryReader r) { base.Deserialize(r); Reason = r.ReadString(); }
+        public override void Serialize(BinaryWriter w) { base.Serialize(w); w.Write(Number); w.Write(Reason); }
+        public override void Deserialize(BinaryReader r) { base.Deserialize(r); Number = r.ReadInt32(); Reason = r.ReadString(); }
     }
 
     /// <summary>Either way: "please send me these pictures" (SHA-1s).</summary>

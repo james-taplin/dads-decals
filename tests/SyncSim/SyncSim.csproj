@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Simulated multiplayer session: the mod's real sync, merge, undo and network code (compiled in
+    from src/), with stand-ins for Unity, the game and the Multiplayer mod (Stubs.cs). No game needed:
+      dotnet run -c Release
+  -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <NoWarn>CS0649;CS0169;CS0067;CS0414;CS8618</NoWarn>
+    <DvInstallDir Condition="'$(DvInstallDir)' == ''">B:\SteamLibrary\steamapps\common\Derail Valley</DvInstallDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(DvInstallDir)\DerailValley_Data\Managed\Newtonsoft.Json.dll" />
+    <Compile Include="..\..\src\DadsDecals\Sync.cs;..\..\src\DadsDecals\LayoutMerge.cs;..\..\src\DadsDecals\LayoutStore.cs" />
+    <Compile Include="..\..\src\DadsDecals.Multiplayer\Bridge.cs;..\..\src\DadsDecals.Multiplayer\Packets.cs" />
+  </ItemGroup>
+</Project>

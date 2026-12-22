@@ -77,7 +77,7 @@ namespace DadsDecals
         {
             var dir = Path.Combine(TemplatesDir, SafeName(layout.LiveryId));
             Directory.CreateDirectory(dir);
-            var file = new TemplateFile { Name = name, LiveryId = layout.LiveryId, Decals = layout.Decals.Select(d => d.Clone()).ToList() };
+            var file = new TemplateFile { Name = name, LiveryId = layout.LiveryId, Decals = layout.Decals.Select(d => d.Copy()).ToList() };
             File.WriteAllText(Path.Combine(dir, SafeName(name) + ".json"), JsonConvert.SerializeObject(file, Json));
             Main.Log.Log($"Saved template '{name}' for {layout.LiveryId} ({file.Decals.Count} decals)");
         }
@@ -122,15 +122,16 @@ namespace DadsDecals
             var dir = Path.Combine(ExportsDir, SafeName(name));
             var images = Path.Combine(dir, "images");
             Directory.CreateDirectory(images);
-            foreach (var key in layout.Decals.Where(d => d.Kind == DecalKind.Image).Select(d => d.Image).Distinct())
+            foreach (var d in layout.Decals.Where(d => d.Kind == DecalKind.Image).GroupBy(d => d.Image).Select(g => g.First()))
             {
-                var src = Path.Combine(Main.DecalsDir, key.Replace('/', Path.DirectorySeparatorChar));
+                var key = d.Image;
+                var src = Path.Combine(Main.DecalsDir, Sync.ResolveImage(d).Replace('/', Path.DirectorySeparatorChar));
                 if (!File.Exists(src)) continue;
                 var dst = Path.Combine(images, key.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
                 File.Copy(src, dst, overwrite: true);
             }
-            var file = new TemplateFile { Name = name, LiveryId = layout.LiveryId, Decals = layout.Decals.Select(d => d.Clone()).ToList() };
+            var file = new TemplateFile { Name = name, LiveryId = layout.LiveryId, Decals = layout.Decals.Select(d => d.Copy()).ToList() };
             File.WriteAllText(Path.Combine(dir, "layout.json"), JsonConvert.SerializeObject(file, Json));
             Main.Log.Log($"Exported {file.Decals.Count} decals to {dir}");
             return dir;
@@ -168,6 +169,7 @@ namespace DadsDecals
                     copied = true;
                 }
                 d.Image = newKey;
+                d.ImageHash = "";   // the folder's own copy is the right picture
             }
             if (copied) Main.Library.Reload();
             Main.Log.Log($"Imported {decals.Count} decals from {dir}");
